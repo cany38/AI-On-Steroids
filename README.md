@@ -51,4 +51,4 @@ npm run build
 
 ## License
 
-MIT.
+PolyForm Strict License 1.0.0. See [LICENSE.md](LICENSE.md).
