@@ -1,0 +1,29 @@
+# Secrets and local user configs (never commit!)
+upload-to-studio.zip
+aistudio-on-steroids/aistudio-on-steroids-upload.zip
+aistudio-on-steroids/app/bridge/pc-config.ts
+aistudio-on-steroids/app/pc-request.json
+aistudio-on-steroids/app/pc-response.json
+.env
+.env.*
+
+# Local planning docs
+EXE-PLAN.md
+PRODUCT.md
+
+# Built binaries and installers (shipped via GitHub Releases)
+AI-Steroids-Setup.exe
+desktop/dist-portable/
+desktop/src-tauri/binaries/*.exe
+desktop/src-tauri/target/
+desktop/ui/dist/
+desktop/.sidecar-build/
+desktop/*.log
+
+# Dependencies and build caches
+node_modules/
+**/node_modules/
+**/dist/
+**/.wrangler/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,28 @@
+{
+  "name": "ai-steroids-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Unified Tauri v2 + Node SEA desktop app for AI Steroids bridges",
+  "scripts": {
+    "dev:ui": "vite --config ui/vite.config.ts",
+    "build:ui": "vite build --config ui/vite.config.ts",
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "build": "npm run build:ui && npm run build:sidecar && npm run tauri:build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ws": "^8.22.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tauri-apps/api": "^2.5.0",
+    "@tauri-apps/cli": "^2.5.0",
+    "@tauri-apps/plugin-opener": "^2.2.6",
+    "esbuild": "^0.25.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

@@ -1,0 +1,7 @@
+﻿{
+  "name": "AI Studio On Steroids â€” your local PC Bridge",
+  "description": "Turns Google AI Studio into a full local agentic worker connected to your local PC via stateless Cloudflare MCP relay.",
+  "requestFramePermissions": []
+}
+
+

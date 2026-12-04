@@ -1,0 +1,13 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="#000000" stroke="#FFB224" stroke-width="10"/>
+  <rect x="26" y="64" width="62" height="128" rx="10" fill="#181715" stroke="#302D29" stroke-width="3"/>
+  <rect x="97" y="64" width="62" height="128" rx="10" fill="#181715" stroke="#302D29" stroke-width="3"/>
+  <rect x="168" y="64" width="62" height="128" rx="10" fill="#181715" stroke="#302D29" stroke-width="3"/>
+  <g fill="#FFB224" font-family="Big Shoulders Text, Arial Narrow, Impact, sans-serif" font-weight="800" font-size="104" text-anchor="middle">
+    <text x="57" y="164">A</text>
+    <text x="128" y="164">O</text>
+    <text x="199" y="164">S</text>
+  </g>
+  <rect x="24" y="125" width="208" height="6" fill="#000000"/>
+  <circle cx="212" cy="40" r="9" fill="#3FD98B"/>
+</svg>

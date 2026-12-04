@@ -1,63 +1,50 @@
-# Claude On Steroids ✴️
+# AI on Steroids
 
-> [!NOTE]
-> This project uses Anthropic's official custom connector feature for claude.ai. It follows Anthropic's rules and should not get your account banned.
->
-> Everything runs on your computer and on your own Cloudflare account. I have no server and I don't collect data. Claude sees a file only when it reads it in your chat.
-> 
-> **Please read this document carefully to set correctly.**
+A Windows desktop app that connects web AI chats (Claude, ChatGPT, Perplexity, and Google AI Studio) to your local files and shell. Open the app and your MCP bridges start automatically. Close the window and every bridge shuts down cleanly, leaving no background processes behind.
 
-A custom MCP connector that lets normal Claude chat work on your own computer. It can read and search files, write, edit and delete them, and run shell commands.
+![AI Steroids desktop app](assets/screenshot.png)
 
-Every call runs right away with your user's rights, on any folder your account can reach.
-A local panel shows each call as it happens.
+## What it does
 
-<p align="center"><img src="screenshots/claude-chat.png" alt="Claude creates a folder and a story file on the Desktop through the connector" width="760"></p>
+- Runs the Claude, ChatGPT, and Perplexity MCP bridges inside one Node sidecar hosted by a Tauri v2 window (around 100 MB idle RAM).
+- Lets you switch between Claude, ChatGPT, Perplexity, AI Studio, and a combined live call feed from the top tab bar (`Ctrl+1` through `Ctrl+5`).
+- Reuses your existing `~/.claude-on-steroids`, `~/.chatgpt-on-steroids`, and `~/.perplexity-on-steroids` configs, so permanent Cloudflare relay URLs keep working with no extra setup.
+- Detects port conflicts on startup and lets you take over an older local bridge in one click.
+- Attaches child processes to a Windows Job Object so closing or force killing the app frees every port and tunnel right away.
 
-![The local panel](screenshots/panel.png)
+## Quick start
 
-claude.ai reaches the server over a small relay on your own free Cloudflare account, so the connector URL never changes. There is no browser extension and no chat scraping.
+Download `AI-Steroids-Setup.exe` from the [Releases](https://github.com/cany38/AI-On-Steroids/releases) page and install it.
 
-## Getting started
+## AI Studio
 
-Open the folder for your system and use its three files.
+Google AI Studio talks to your PC through the permanent Cloudflare relay on the ChatGPT bridge (`127.0.0.1:8877`), so you don't upload the `.exe` or run a local Vite server. Keep `AI-Steroids.exe` open on your machine, click **Sync & Upload ZIP** in the AI Studio tab to build `upload-to-studio.zip` with your own relay address, and upload that archive into a Google AI Studio Build project.
 
-| Folder | First time | Start | Stop |
+## Ports and config
+
+| Platform | Local port | Tool prefix | Config folder |
 | --- | --- | --- | --- |
-| `For-Windows` | `setup.bat` | `start.bat` | `stop.bat` |
-| `For-macOS` | `setup.command` | `start.command` | `stop.command` |
-| `For-Linux` | `bash setup.sh` | `bash start.sh` | `bash stop.sh` |
+| Claude | `127.0.0.1:8867` | none | `~/.claude-on-steroids` |
+| ChatGPT | `127.0.0.1:8877` | `cgt_` | `~/.chatgpt-on-steroids` |
+| Perplexity | `127.0.0.1:8857` | `pos_` | `~/.perplexity-on-steroids` |
+| AI Studio | shares `8877` | `cgt_` | `~/.chatgpt-on-steroids` |
 
-Setup installs Node.js, or updates it to the newest patched release from nodejs.org, then the packages the project needs. Run it again any time to pick up Node.js security releases. "How to connect" guide at web page walks you through the permanent address and adding the connector in claude.ai. Closing the start window also stops the server.
+## Project layout
 
-On a Mac, run `chmod +x For-macOS/*.command` once in Terminal first, because the files on GitHub do not carry their run permission. If macOS blocks a file, right click it and choose Open.
+- `desktop/`: Tauri v2 shell, unified Node sidecar, and tabbed UI.
+- `claude-on-steroids/`, `chatgpt-on-steroids/`, `perplexity-on-steroids/`: standalone bridge sources and Cloudflare Worker relay templates.
+- `aistudio-on-steroids/`: Google AI Studio Build template packaged by the AI Studio tab.
 
-## Tool permissions in claude.ai
+## Build from source
 
-claude.ai has its own tool permissions for each connector. Set both tool groups to "Always allow" there, so Claude does not stop before every call. The connector itself asks nothing and has no folder limit. A path without a folder starts from your home folder.
+Requires Node 22+, Rust, and MSVC build tools on Windows.
 
-## Tools
-
-| Tool | What it does |
-| --- | --- |
-| `machine_info` | show the computer, its shell and the home folder |
-| `list_dir`, `read_file`, `search` | read and search |
-| `write_file`, `edit_file` | change files |
-| `delete_file` | delete a file or folder |
-| `exec_command` | run a shell command |
-
-## Security
-
-- The connector URL contains a secret, so treat it like a password. If it leaks, press "Rotate address" and paste the new URL into claude.ai.
-- Anyone with the URL can read, change and delete your files and run commands as your user, with nothing to stop them.
-- A file or web page Claude reads can hide instructions aimed at these tools. Nothing waits for your approval, so watch the Activity board.
-- The panel listens on `127.0.0.1` only, needs the key in its URL and turns away requests from other sites.
-- The relay runs in your own Cloudflare account and stores only a hash of the secret.
+```powershell
+cd desktop
+npm install
+npm run build
+```
 
 ## License
 
-PolyForm Strict 1.0.0. See [LICENSE.md](LICENSE.md). You may download and use the software for personal and other noncommercial purposes. You may not change it, build on it, share copies of it, sell it or use it commercially.
-
-## About
-
-Some parts of this project were made with help from AI tools. I guided and checked all of the work and made every final decision.
+MIT.
