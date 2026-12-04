@@ -1,5 +1,5 @@
-﻿# Secrets and local configs (never commit)
-upload-to-studio.zip
+﻿# Private secrets and personal exports (never commit)
+my-private-studio-upload.zip
 studio/bridge/pc-config.ts
 studio/pc-request.json
 studio/pc-response.json
@@ -14,16 +14,16 @@ aistudio-on-steroids/
 EXE-PLAN.md
 PRODUCT.md
 
-# Built binaries and installers (shipped via GitHub Releases)
-AI-Steroids-Setup.exe
+# Intermediate build outputs and sidecar binary
 desktop/dist-portable/
 desktop/src-tauri/binaries/*.exe
 desktop/src-tauri/target/
+desktop/src-tauri/gen/
 desktop/ui/dist/
 desktop/.sidecar-build/
 desktop/*.log
 
-# Dependencies and build caches
+# Dependencies and caches
 node_modules/
 **/node_modules/
 **/dist/
