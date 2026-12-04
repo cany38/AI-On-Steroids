@@ -1,4 +1,4 @@
-# AI-On-Steroids
+# AI On Steroids
 
 A single Windows desktop app that connects web AI chats (Claude, ChatGPT, Perplexity, and Google AI Studio) to your local files and shell. Open `AI-Steroids.exe` and your MCP bridges start automatically. Close the window and every bridge shuts down cleanly, leaving no background processes behind.
 
