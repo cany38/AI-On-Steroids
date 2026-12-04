@@ -10,12 +10,12 @@ const execFileAsync = promisify(execFile);
 function detectAiStudioDir(prefsDir) {
   const candidates = [
     prefsDir,
-    path.resolve(process.cwd(), '..', 'aistudio-on-steroids'),
+    path.resolve(process.cwd(), '..', 'studio'), path.resolve(process.cwd(), '..', 'aistudio-on-steroids'),
     path.resolve(process.cwd(), 'aistudio-on-steroids'),
     path.join(os.homedir(), 'Desktop', 'ai-steroids', 'aistudio-on-steroids'),
   ].filter(Boolean);
   for (const c of candidates) {
-    if (fs.existsSync(path.join(c, 'app', 'package.json'))) return c;
+    if (fs.existsSync(path.join(c, 'package.json')) || fs.existsSync(path.join(c, 'app', 'package.json'))) return c;
   }
   return candidates[candidates.length - 1] || '';
 }
@@ -64,7 +64,7 @@ export function createAiStudioAdapter({ chatgpt, getPrefs, onEvent }) {
       sharedWith: 'chatgpt',
       busy,
       baseDir,
-      dirFound: Boolean(baseDir && fs.existsSync(path.join(baseDir, 'app', 'package.json'))),
+      dirFound: Boolean(baseDir && (fs.existsSync(path.join(baseDir, 'package.json')) || fs.existsSync(path.join(baseDir, 'app', 'package.json')))),
       connectorUrl: conn.connectorUrl,
       maskedUrl: conn.maskedUrl,
       relayConfigured: conn.configured,
@@ -130,7 +130,7 @@ export function createAiStudioAdapter({ chatgpt, getPrefs, onEvent }) {
     onEvent('platform.status', getSnapshot());
     try {
       const baseDir = detectAiStudioDir(getPrefs().aiStudioAppDir);
-      const appDir = path.join(baseDir, 'app');
+      const appDir = fs.existsSync(path.join(baseDir, 'package.json')) ? baseDir : path.join(baseDir, 'app');
       if (!fs.existsSync(path.join(appDir, 'package.json'))) {
         throw new Error(`Could not find aistudio-on-steroids/app at: ${appDir}`);
       }
@@ -211,4 +211,5 @@ try {
     syncAndZip,
   };
 }
+
 

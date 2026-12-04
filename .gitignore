@@ -1,13 +1,16 @@
-# Secrets and local user configs (never commit!)
+﻿# Secrets and local configs (never commit)
 upload-to-studio.zip
-aistudio-on-steroids/aistudio-on-steroids-upload.zip
-aistudio-on-steroids/app/bridge/pc-config.ts
-aistudio-on-steroids/app/pc-request.json
-aistudio-on-steroids/app/pc-response.json
+studio/bridge/pc-config.ts
+studio/pc-request.json
+studio/pc-response.json
 .env
 .env.*
 
-# Local planning docs
+# Local legacy folders / planning docs
+claude-on-steroids/
+chatgpt-on-steroids/
+perplexity-on-steroids/
+aistudio-on-steroids/
 EXE-PLAN.md
 PRODUCT.md
 
