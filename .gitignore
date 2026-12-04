@@ -1,4 +1,4 @@
-﻿# Private secrets and personal exports (never commit)
+# Private secrets and personal exports (never commit)
 my-private-studio-upload.zip
 studio/bridge/pc-config.ts
 studio/pc-request.json
@@ -14,9 +14,11 @@ aistudio-on-steroids/
 EXE-PLAN.md
 PRODUCT.md
 
-# Intermediate build outputs and sidecar binary
+# Intermediate build outputs and sidecar binaries
+AI-Steroids-Setup.exe
 desktop/dist-portable/
 desktop/src-tauri/binaries/*.exe
+desktop/src-tauri/binaries/*.gz
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/ui/dist/

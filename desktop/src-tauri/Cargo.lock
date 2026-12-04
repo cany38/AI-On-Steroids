@@ -21,6 +21,7 @@ dependencies = [
 name = "ai-steroids"
 version = "1.0.0"
 dependencies = [
+ "flate2",
  "serde",
  "serde_json",
  "tauri",
