@@ -66,7 +66,8 @@ fs.writeFileSync(
   SEA_CFG,
   JSON.stringify(
     {
-      main: BUNDLE_OUT,
+      // Node stores this path in the binary, so keep it relative to ROOT.
+      main: path.relative(ROOT, BUNDLE_OUT),
       output: TARGET_EXE,
       disableExperimentalSEAWarning: true,
       useSnapshot: false,
