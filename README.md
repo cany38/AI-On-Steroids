@@ -9,7 +9,7 @@
 
 A single Windows desktop app that connects **Claude**, **ChatGPT**, **Perplexity**, and **Google AI Studio** to your local files and shell. Open `AI-Steroids.exe` and your MCP bridges start automatically. Close the window and every bridge and tunnel shuts down cleanly, leaving no background processes behind.
 
-<p><a href="https://github.com/cany38/AI-On-Steroids/releases/latest/download/AI-Steroids.exe"><img src="assets/dl-app.svg" alt="Download AI-Steroids.exe" height="42" /></a>&nbsp;&nbsp;<a href="https://github.com/cany38/AI-On-Steroids/releases/latest/download/upload-to-studio.zip"><img src="assets/dl-studio-zip.svg" alt="Download upload-to-studio.zip" height="42" /></a></p>
+<p><a href="https://github.com/cany38/AI-On-Steroids/releases/latest/download/AI-Steroids.exe"><img src="assets/dl-windows.svg" alt="Download for Windows (AI-Steroids.exe)" height="44" /></a>&nbsp;&nbsp;<a href="https://github.com/cany38/AI-On-Steroids/releases/latest/download/upload-to-studio.zip"><img src="assets/dl-studio-zip.svg" alt="Download upload-to-studio.zip" height="44" /></a></p>
 
 Both prebuilt files (`AI-Steroids.exe` and `upload-to-studio.zip`) are also committed directly in the repository root alongside the full source code.
 
