@@ -11,7 +11,7 @@ const DEFAULTS = {
     chatgpt: true,
     perplexity: true,
   },
-  activeTab: 'all',
+  activeTab: 'claude',
   minimizeToTray: false,
   aiStudioAppDir: '',
 };
@@ -24,9 +24,11 @@ export function loadPrefs() {
   } catch {
     // first run
   }
+  const validTabs = new Set(['claude', 'chatgpt', 'perplexity', 'aistudio']);
   const merged = {
     ...DEFAULTS,
     ...saved,
+    activeTab: validTabs.has(saved.activeTab) ? saved.activeTab : 'claude',
     autoStart: { ...DEFAULTS.autoStart, ...(saved.autoStart || {}) },
   };
   savePrefs(merged);

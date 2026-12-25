@@ -33,6 +33,20 @@ export interface TunnelState {
   cloudflaredAvailable: boolean;
 }
 
+export interface RelaySetupState {
+  step: 'idle' | 'checking' | 'login' | 'deploying' | 'done' | 'error';
+  message: string;
+  loginUrl: string;
+  url: string;
+  error: string;
+}
+
+export interface CloudflaredInstallState {
+  busy: boolean;
+  error: string;
+  path: string;
+}
+
 export interface BridgePlatform {
   id: 'claude' | 'chatgpt' | 'perplexity';
   label: string;
@@ -50,6 +64,7 @@ export interface BridgePlatform {
   toolCount: number;
   transportMode: 'stateful' | 'stateless';
   tunnel: TunnelState;
+  relaySetup?: RelaySetupState;
   settings: {
     home: string;
     publicPort: number;
@@ -78,6 +93,7 @@ export interface AiStudioPlatform {
   maskedUrl: string;
   relayConfigured: boolean;
   relayActive: boolean;
+  relaySetup?: RelaySetupState;
   lastPing: {
     ok: boolean;
     ms: number;
@@ -113,6 +129,7 @@ export interface FullSnapshot {
   machine: string;
   home: string;
   pid: number;
+  cloudflaredInstall?: CloudflaredInstallState;
   prefs: Prefs;
   platforms: {
     claude: BridgePlatform;

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { createBridge, BRIDGE_VERSION } from '../shared/bridgeTools.mjs';
 import { createCallsStore } from '../core/callsStore.mjs';
 import { startTunnel, findCloudflared } from '../core/relayClient.mjs';
+import { createRelaySetup } from '../core/relaySetup.mjs';
 import { findPortOwner, takeoverPort } from '../core/ports.mjs';
 
 const genSecret = () => crypto.randomBytes(32).toString('hex');
@@ -67,6 +68,7 @@ export function createStatelessMcpAdapter({
   port,          // 8877 or 8857
   dataDir,       // ~/.chatgpt-on-steroids or ~/.perplexity-on-steroids
   onEvent,
+  onRelayChange,
 }) {
   fs.mkdirSync(dataDir, { recursive: true });
   const stateFile = path.join(dataDir, 'state.json');
@@ -132,7 +134,16 @@ Run ${prefix}ping first. It shows the home folder that relative paths start from
   writeState();
   writeSettings();
 
-  const emitStatus = () => onEvent('platform.status', getSnapshot());
+  const emitStatus = () => {
+    onEvent('platform.status', getSnapshot());
+    onRelayChange?.();
+  };
+
+  const relaySetup = createRelaySetup({
+    platformId: id,
+    prefix: relayPrefix,
+    onChange: () => emitStatus(),
+  });
 
   function connectorUrl() {
     const base = tunnel.state.status === 'up' ? tunnel.state.url : String(cfg.publicUrl || '').replace(/\/+$/, '');
@@ -162,6 +173,7 @@ Run ${prefix}ping first. It shows the home folder that relative paths start from
         relayConfigured: !!cfg.relayUrl,
         cloudflaredAvailable: !!findCloudflared(),
       },
+      relaySetup: relaySetup.state,
       settings: {
         home: bridge.HOME,
         publicPort: port,
@@ -429,6 +441,27 @@ Run ${prefix}ping first. It shows the home folder that relative paths start from
     return getSnapshot();
   }
 
+  function setupRelay() {
+    if (relaySetup.running) return { ok: true, started: false, relaySetup: relaySetup.state };
+    relaySetup.run().then((url) => {
+      if (url) {
+        cfg.relayUrl = url;
+        if (cfg.tunnel === 'none') cfg.tunnel = 'auto';
+        writeSettings();
+        writeState();
+        if (status === 'running') startPlatformTunnel();
+        emitStatus();
+      }
+    });
+    return { ok: true, started: true, relaySetup: relaySetup.state };
+  }
+
+  function restartTunnel() {
+    if (status === 'running') startPlatformTunnel();
+    emitStatus();
+    return getSnapshot();
+  }
+
   function clearCalls() {
     callsStore.clear();
     emitStatus();
@@ -443,6 +476,8 @@ Run ${prefix}ping first. It shows the home folder that relative paths start from
     takeoverAndStart,
     updateSettings,
     rotateSecret,
+    setupRelay,
+    restartTunnel,
     clearCalls,
     getSnapshot,
     dispatch,

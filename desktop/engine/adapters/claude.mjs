@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { createCore } from '../shared/claudeCore.mjs';
 import { createCallsStore } from '../core/callsStore.mjs';
 import { startTunnel, findCloudflared } from '../core/relayClient.mjs';
+import { createRelaySetup } from '../core/relaySetup.mjs';
 import { findPortOwner, takeoverPort } from '../core/ports.mjs';
 
 const VERSION = '0.1.0';
@@ -174,6 +175,11 @@ export function createClaudeAdapter({ onEvent }) {
   let startedAt = null;
 
   const emitStatus = () => onEvent('platform.status', getSnapshot());
+  const relaySetup = createRelaySetup({
+    platformId: 'claude',
+    prefix: 'cos',
+    onChange: () => emitStatus(),
+  });
 
   function connectorUrl() {
     const base = tunnel.state.status === 'up' ? tunnel.state.url : String(cfg.publicUrl || '').replace(/\/+$/, '');
@@ -203,6 +209,7 @@ export function createClaudeAdapter({ onEvent }) {
         relayConfigured: !!cfg.relayUrl,
         cloudflaredAvailable: !!findCloudflared(),
       },
+      relaySetup: relaySetup.state,
       settings: {
         home: os.homedir(),
         publicPort: cfg.publicPort,
@@ -388,6 +395,25 @@ export function createClaudeAdapter({ onEvent }) {
     return getSnapshot();
   }
 
+  function setupRelay() {
+    if (relaySetup.running) return { ok: true, started: false, relaySetup: relaySetup.state };
+    relaySetup.run().then((url) => {
+      if (url) {
+        cfg = { ...cfg, relayUrl: url, tunnel: cfg.tunnel === 'none' ? 'auto' : cfg.tunnel };
+        saveConfig(cfg);
+        if (status === 'running') startPlatformTunnel();
+        emitStatus();
+      }
+    });
+    return { ok: true, started: true, relaySetup: relaySetup.state };
+  }
+
+  function restartTunnel() {
+    if (status === 'running') startPlatformTunnel();
+    emitStatus();
+    return getSnapshot();
+  }
+
   function clearCalls() {
     callsStore.clear();
     emitStatus();
@@ -402,6 +428,8 @@ export function createClaudeAdapter({ onEvent }) {
     takeoverAndStart,
     updateSettings,
     rotateSecret,
+    setupRelay,
+    restartTunnel,
     clearCalls,
     getSnapshot,
   };

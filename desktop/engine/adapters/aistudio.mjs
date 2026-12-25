@@ -4,20 +4,24 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { getStudioTemplates } from '../core/embeddedAssets.mjs';
 
 const execFileAsync = promisify(execFile);
 
 function detectAiStudioDir(prefsDir) {
   const candidates = [
     prefsDir,
-    path.resolve(process.cwd(), '..', 'studio'), path.resolve(process.cwd(), '..', 'aistudio-on-steroids'),
+    path.resolve(process.cwd(), 'studio'),
+    path.resolve(process.cwd(), '..', 'studio'),
     path.resolve(process.cwd(), 'aistudio-on-steroids'),
+    path.resolve(process.cwd(), '..', 'aistudio-on-steroids'),
+    path.join(os.homedir(), 'Desktop', 'ai-steroids', 'studio'),
     path.join(os.homedir(), 'Desktop', 'ai-steroids', 'aistudio-on-steroids'),
   ].filter(Boolean);
   for (const c of candidates) {
     if (fs.existsSync(path.join(c, 'package.json')) || fs.existsSync(path.join(c, 'app', 'package.json'))) return c;
   }
-  return candidates[candidates.length - 1] || '';
+  return '';
 }
 
 function readCgtState() {
@@ -49,8 +53,10 @@ export function createAiStudioAdapter({ chatgpt, getPrefs, onEvent }) {
   function getSnapshot() {
     const cgt = chatgpt.getSnapshot();
     const baseDir = detectAiStudioDir(getPrefs().aiStudioAppDir);
-    const repoRoot = baseDir ? path.resolve(baseDir, '..') : '';
-    const zipPath = repoRoot ? path.join(repoRoot, 'upload-to-studio.zip') : '';
+    const hasEmbedded = Boolean(getStudioTemplates());
+    const desktopDir = path.join(os.homedir(), 'Desktop');
+    const defaultOutDir = baseDir ? path.resolve(baseDir, '..') : (fs.existsSync(desktopDir) ? desktopDir : os.homedir());
+    const zipPath = path.join(defaultOutDir, 'upload-to-studio.zip');
     const zipExists = zipPath && fs.existsSync(zipPath);
     const zipStat = zipExists ? fs.statSync(zipPath) : null;
     const conn = getConnectorInfo();
@@ -64,11 +70,12 @@ export function createAiStudioAdapter({ chatgpt, getPrefs, onEvent }) {
       sharedWith: 'chatgpt',
       busy,
       baseDir,
-      dirFound: Boolean(baseDir && (fs.existsSync(path.join(baseDir, 'package.json')) || fs.existsSync(path.join(baseDir, 'app', 'package.json')))),
+      dirFound: Boolean(baseDir || hasEmbedded),
       connectorUrl: conn.connectorUrl,
       maskedUrl: conn.maskedUrl,
       relayConfigured: conn.configured,
       relayActive: cgt.tunnel?.status === 'up',
+      relaySetup: cgt.relaySetup,
       lastPing,
       lastZip: lastZip || (zipStat ? {
         ok: true,
@@ -128,15 +135,36 @@ export function createAiStudioAdapter({ chatgpt, getPrefs, onEvent }) {
   async function syncAndZip() {
     busy = true;
     onEvent('platform.status', getSnapshot());
+    let tempStage = '';
     try {
-      const baseDir = detectAiStudioDir(getPrefs().aiStudioAppDir);
-      const appDir = fs.existsSync(path.join(baseDir, 'package.json')) ? baseDir : path.join(baseDir, 'app');
-      if (!fs.existsSync(path.join(appDir, 'package.json'))) {
-        throw new Error(`Could not find aistudio-on-steroids/app at: ${appDir}`);
-      }
       const conn = getConnectorInfo();
       if (!conn.configured) {
-        throw new Error('Missing relayUrl or secret in ~/.chatgpt-on-steroids/state.json.');
+        throw new Error('No permanent Cloudflare relay configured for ChatGPT yet. Set up the ChatGPT Cloudflare relay first.');
+      }
+
+      const baseDir = detectAiStudioDir(getPrefs().aiStudioAppDir);
+      let appDir = baseDir
+        ? (fs.existsSync(path.join(baseDir, 'package.json')) ? baseDir : path.join(baseDir, 'app'))
+        : '';
+      let zipPath = '';
+
+      if (appDir && fs.existsSync(path.join(appDir, 'package.json'))) {
+        zipPath = path.join(path.resolve(baseDir, '..'), 'upload-to-studio.zip');
+      } else {
+        const templates = getStudioTemplates();
+        if (!templates) {
+          throw new Error('Could not find studio template files.');
+        }
+        tempStage = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-steroids-studio-'));
+        for (const [rel, content] of Object.entries(templates)) {
+          const dest = path.join(tempStage, rel);
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.writeFileSync(dest, content, 'utf8');
+        }
+        appDir = tempStage;
+        const desktopDir = path.join(os.homedir(), 'Desktop');
+        const outDir = fs.existsSync(desktopDir) ? desktopDir : os.homedir();
+        zipPath = path.join(outDir, 'upload-to-studio.zip');
       }
 
       const pcConfigPath = path.join(appDir, 'bridge', 'pc-config.ts');
@@ -151,8 +179,6 @@ export function createAiStudioAdapter({ chatgpt, getPrefs, onEvent }) {
       fs.mkdirSync(path.dirname(pcConfigPath), { recursive: true });
       fs.writeFileSync(pcConfigPath, pcConfigContent, 'utf8');
 
-      const repoRoot = path.resolve(baseDir, '..');
-      const zipPath = path.join(repoRoot, 'upload-to-studio.zip');
       const psScript = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
@@ -199,6 +225,9 @@ try {
       lastZip = { ok: false, error: e.message, updatedAt: new Date().toISOString() };
       return lastZip;
     } finally {
+      if (tempStage) {
+        try { fs.rmSync(tempStage, { recursive: true, force: true }); } catch {}
+      }
       busy = false;
       onEvent('platform.status', getSnapshot());
     }

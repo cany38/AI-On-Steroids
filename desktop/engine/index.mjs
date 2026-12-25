@@ -2,10 +2,13 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { loadPrefs, savePrefs } from './core/prefs.mjs';
+import { installCloudflared } from './core/relayClient.mjs';
 import { createClaudeAdapter } from './adapters/claude.mjs';
 import { createStatelessMcpAdapter } from './adapters/statelessMcp.mjs';
 import { createAiStudioAdapter } from './adapters/aistudio.mjs';
 
+const APP_VERSION = '1.1.0';
+const IDLE_RELAY_SETUP = { step: 'idle', message: '', loginUrl: '', url: '', error: '' };
 const NO_AUTOSTART = process.argv.includes('--no-autostart');
 const DEMO_MODE = process.env.AI_STEROIDS_DEMO === '1';
 
@@ -26,11 +29,12 @@ function buildDemoSnapshot() {
   const ago = (sec) => new Date(now - sec * 1000).toISOString();
   const mkCalls = (platform, rows) => rows.map((r, i) => ({ platform, t: ago(12 + i * 27), ...r }));
   return {
-    version: '1.0.0',
+    version: APP_VERSION,
     machine: 'WORKSTATION-PC',
     home: 'C:\\Users\\dev',
     pid: process.pid,
-    prefs: { autoStart: { claude: true, chatgpt: true, perplexity: true }, activeTab: 'all', minimizeToTray: false, aiStudioAppDir: '' },
+    cloudflaredInstall: { busy: false, error: '', path: '' },
+    prefs: { autoStart: { claude: true, chatgpt: true, perplexity: true }, activeTab: 'claude', minimizeToTray: false, aiStudioAppDir: '' },
     platforms: {
       claude: {
         id: 'claude', label: 'Claude', accent: 'amber', status: 'running', port: 8867,
@@ -40,6 +44,7 @@ function buildDemoSnapshot() {
         lastClient: { name: 'claude-ai', version: '1.0', at: ago(15) }, lastSeen: ago(15),
         toolCount: 8, transportMode: 'stateful',
         tunnel: { kind: 'relay', status: 'up', url: 'https://cos-relay.example.workers.dev/a1b2c3d4', error: '', detail: 'Permanent Cloudflare relay connected', stable: true, connectorUrl: 'https://cos-relay.example.workers.dev/a1b2c3d4/mcp/0000000000000000', relayConfigured: true, cloudflaredAvailable: false },
+        relaySetup: IDLE_RELAY_SETUP,
         settings: { home: 'C:\\Users\\dev', publicPort: 8867, tunnel: 'auto', publicUrl: '', relayUrl: 'https://cos-relay.example.workers.dev', maxOutputBytes: 200000, execTimeoutMs: 120000, configFile: '~/.claude-on-steroids/config.json', logFile: '~/.claude-on-steroids/calls.jsonl' },
         calls: mkCalls('claude', [
           { tool: 'read_file', kind: 'read', target: 'C:\\Users\\dev\\projects\\demo-app\\src\\server.ts', ok: true, status: 'ok', ms: 18 },
@@ -55,6 +60,7 @@ function buildDemoSnapshot() {
         lastClient: { name: 'ChatGPT', version: '1.0', at: ago(28) }, lastSeen: ago(28),
         toolCount: 14, transportMode: 'stateless',
         tunnel: { kind: 'relay', status: 'up', url: 'https://cgt-relay.example.workers.dev/e5f6a7b8', error: '', detail: 'Permanent Cloudflare relay connected', stable: true, connectorUrl: 'https://cgt-relay.example.workers.dev/e5f6a7b8/mcp/0000000000000000', relayConfigured: true, cloudflaredAvailable: false },
+        relaySetup: IDLE_RELAY_SETUP,
         settings: { home: 'C:\\Users\\dev', publicPort: 8877, tunnel: 'auto', publicUrl: '', relayUrl: 'https://cgt-relay.example.workers.dev', maxOutputBytes: 200000, execTimeoutMs: 120000, configFile: '~/.chatgpt-on-steroids/state.json', logFile: '~/.chatgpt-on-steroids/calls.jsonl' },
         calls: mkCalls('chatgpt', [
           { tool: 'list_dir', kind: 'read', target: 'C:\\Users\\dev\\projects\\demo-app', ok: true, status: 'ok', ms: 14 },
@@ -71,6 +77,7 @@ function buildDemoSnapshot() {
         lastClient: { name: 'Perplexity', version: '1.0', at: ago(55) }, lastSeen: ago(55),
         toolCount: 14, transportMode: 'stateless',
         tunnel: { kind: 'relay', status: 'up', url: 'https://pos-relay.example.workers.dev/c9d0e1f2', error: '', detail: 'Permanent Cloudflare relay connected', stable: true, connectorUrl: 'https://pos-relay.example.workers.dev/c9d0e1f2/mcp/0000000000000000', relayConfigured: true, cloudflaredAvailable: false },
+        relaySetup: IDLE_RELAY_SETUP,
         settings: { home: 'C:\\Users\\dev', publicPort: 8857, tunnel: 'auto', publicUrl: '', relayUrl: 'https://pos-relay.example.workers.dev', maxOutputBytes: 200000, execTimeoutMs: 120000, configFile: '~/.perplexity-on-steroids/state.json', logFile: '~/.perplexity-on-steroids/calls.jsonl' },
         calls: mkCalls('perplexity', [
           { tool: 'read_file', kind: 'read', target: 'C:\\Users\\dev\\projects\\demo-app\\package.json', ok: true, status: 'ok', ms: 11 },
@@ -79,10 +86,11 @@ function buildDemoSnapshot() {
       },
       aistudio: {
         id: 'aistudio', label: 'AI Studio', accent: 'cyan', status: 'running', port: 8877, sharedWith: 'chatgpt',
-        busy: false, baseDir: 'C:\\Users\\dev\\projects\\ai-steroids\\aistudio-on-steroids', dirFound: true,
+        busy: false, baseDir: 'C:\\Users\\dev\\projects\\ai-steroids\\studio', dirFound: true,
         connectorUrl: 'https://cgt-relay.example.workers.dev/e5f6a7b8/mcp/0000000000000000',
         maskedUrl: 'https://cgt-relay.example.workers.dev/e5f6a7b8/mcp/<secret>',
         relayConfigured: true, relayActive: true,
+        relaySetup: IDLE_RELAY_SETUP,
         lastPing: { ok: true, ms: 12, machine: 'WORKSTATION-PC', home: 'C:\\Users\\dev', platform: 'win32/x64', at: ago(10) },
         lastZip: { ok: true, zipPath: 'C:\\Users\\dev\\projects\\ai-steroids\\upload-to-studio.zip', bytes: 30100, updatedAt: ago(120) },
       },
@@ -91,6 +99,8 @@ function buildDemoSnapshot() {
 }
 
 let prefs = loadPrefs();
+let cloudflaredInstall = { busy: false, error: '', path: '' };
+let aistudio = null;
 
 const claude = createClaudeAdapter({ onEvent: emit });
 const chatgpt = createStatelessMcpAdapter({
@@ -104,6 +114,9 @@ const chatgpt = createStatelessMcpAdapter({
   port: 8877,
   dataDir: process.env.CGT_DATA || path.join(os.homedir(), '.chatgpt-on-steroids'),
   onEvent: emit,
+  onRelayChange: () => {
+    if (aistudio) emit('platform.status', aistudio.getSnapshot());
+  },
 });
 const perplexity = createStatelessMcpAdapter({
   id: 'perplexity',
@@ -117,7 +130,7 @@ const perplexity = createStatelessMcpAdapter({
   dataDir: process.env.POS_DATA || path.join(os.homedir(), '.perplexity-on-steroids'),
   onEvent: emit,
 });
-const aistudio = createAiStudioAdapter({
+aistudio = createAiStudioAdapter({
   chatgpt,
   getPrefs: () => prefs,
   onEvent: emit,
@@ -128,10 +141,11 @@ const bridges = { claude, chatgpt, perplexity };
 function fullSnapshot() {
   if (DEMO_MODE) return buildDemoSnapshot();
   return {
-    version: '1.0.0',
+    version: APP_VERSION,
     machine: os.hostname(),
     home: os.homedir(),
     pid: process.pid,
+    cloudflaredInstall,
     prefs,
     platforms: {
       claude: claude.getSnapshot(),
@@ -214,6 +228,53 @@ async function handleCommand(msg) {
         if (args.id === 'chatgpt') emit('platform.status', aistudio.getSnapshot());
         break;
       }
+      case 'platform.setupRelay': {
+        const targetId = args.id === 'aistudio' ? 'chatgpt' : args.id;
+        const b = bridges[targetId];
+        if (!b) throw new Error(`Unknown platform: ${args.id}`);
+        result = b.setupRelay();
+        break;
+      }
+      case 'platform.restartTunnel': {
+        const b = bridges[args.id];
+        if (!b) throw new Error(`Unknown platform: ${args.id}`);
+        result = b.restartTunnel();
+        if (args.id === 'chatgpt') emit('platform.status', aistudio.getSnapshot());
+        break;
+      }
+      case 'tunnel.installCloudflared': {
+        if (cloudflaredInstall.busy) {
+          result = { ok: true, started: false, state: cloudflaredInstall };
+          break;
+        }
+        cloudflaredInstall = { busy: true, error: '', path: '' };
+        emit('cloudflared.install', cloudflaredInstall);
+        installCloudflared()
+          .then((r) => {
+            if (r.ok) {
+              cloudflaredInstall = { busy: false, error: '', path: r.path };
+              emit('cloudflared.install', cloudflaredInstall);
+              for (const b of Object.values(bridges)) {
+                const snap = b.getSnapshot();
+                if (snap.status === 'running' && snap.tunnel?.status !== 'up') {
+                  b.restartTunnel();
+                } else {
+                  emit('platform.status', snap);
+                }
+              }
+              emit('platform.status', aistudio.getSnapshot());
+            } else {
+              cloudflaredInstall = { busy: false, error: r.error || 'Install failed', path: '' };
+              emit('cloudflared.install', cloudflaredInstall);
+            }
+          })
+          .catch((e) => {
+            cloudflaredInstall = { busy: false, error: e.message, path: '' };
+            emit('cloudflared.install', cloudflaredInstall);
+          });
+        result = { ok: true, started: true, state: cloudflaredInstall };
+        break;
+      }
       case 'platform.clearCalls': {
         const b = bridges[args.id];
         if (!b) throw new Error(`Unknown platform: ${args.id}`);
@@ -269,7 +330,7 @@ process.on('uncaughtException', (err) => {
 });
 
 (async () => {
-  emit('engine.ready', { pid: process.pid, version: '1.0.0' });
+  emit('engine.ready', { pid: process.pid, version: APP_VERSION });
   if (!NO_AUTOSTART && !DEMO_MODE) {
     const tasks = [];
     if (prefs.autoStart.claude) tasks.push(claude.start());

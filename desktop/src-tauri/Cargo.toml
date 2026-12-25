@@ -1,8 +1,9 @@
 [package]
 name = "ai-steroids"
-version = "1.0.0"
+version = "1.1.0"
 description = "Unified desktop bridge controller for Claude, ChatGPT, Perplexity, and AI Studio"
-authors = ["AI Steroids"]
+authors = ["Can YILDIZ"]
+license = "MIT"
 edition = "2021"
 
 [lib]

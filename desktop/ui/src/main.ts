@@ -7,20 +7,29 @@ import {
   type FullSnapshot,
   type BridgePlatform,
   type CallEntry,
+  type RelaySetupState,
 } from './ipc/bridge';
+import {
+  PLATFORM_CONNECTOR_URLS,
+  renderInlineSetup,
+  renderGuideModal,
+  type GuidePlatformId,
+} from './guides';
 
-type TabId = 'claude' | 'chatgpt' | 'perplexity' | 'aistudio' | 'all';
+type TabId = GuidePlatformId;
 
-const PLATFORM_URLS: Record<string, string> = {
-  claude: 'https://claude.ai/settings/connectors',
-  chatgpt: 'https://chatgpt.com',
-  perplexity: 'https://www.perplexity.ai',
-  aistudio: 'https://aistudio.google.com',
-};
+const VALID_TABS = new Set<string>(['claude', 'chatgpt', 'perplexity', 'aistudio']);
+
+function normalizeTab(tab?: string): TabId {
+  return tab && VALID_TABS.has(tab) ? (tab as TabId) : 'claude';
+}
 
 const state = {
   snap: null as FullSnapshot | null,
-  tab: 'all' as TabId,
+  tab: 'claude' as TabId,
+  guideOpen: false,
+  guidePlatform: 'claude' as GuidePlatformId,
+  setupCollapsed: {} as Record<string, boolean>,
   revealUrl: {} as Record<string, boolean>,
   settingsOpen: {} as Record<string, boolean>,
   confirmRotate: {} as Record<string, boolean>,
@@ -28,7 +37,6 @@ const state = {
   search: '',
   toast: '',
   toastTimer: 0 as any,
-  busyCmd: false,
   pulsedTabs: new Set<string>(),
 };
 
@@ -66,9 +74,11 @@ function maskUrl(url: string): string {
   return url.replace(/\/mcp\/[0-9a-f]{16,}/i, '/mcp/••••••••••••••••');
 }
 
-function statusLabel(p: { status: string; tunnel?: { status: string } }): string {
+function statusLabel(p: { status: string; tunnel?: { status: string; kind?: string | null } }): string {
   if (p.status === 'running') {
-    if (p.tunnel?.status === 'up') return 'CONNECTED';
+    if (p.tunnel?.status === 'up') {
+      return p.tunnel.kind === 'cloudflared' ? 'QUICK TUNNEL' : 'CONNECTED';
+    }
     if (p.tunnel?.status === 'starting' || p.tunnel?.status === 'reconnecting') return 'CONNECTING RELAY';
     return 'LOCAL ACTIVE';
   }
@@ -92,7 +102,7 @@ function showToast(msg: string) {
   state.toastTimer = setTimeout(() => {
     state.toast = '';
     render();
-  }, 2600);
+  }, 2800);
   render();
 }
 
@@ -103,14 +113,6 @@ function pulseTab(id: string) {
     const btn = document.querySelector(`[data-tab="${id}"]`);
     btn?.classList.remove('pulse');
   }, 480);
-}
-
-function allMergedCalls(): CallEntry[] {
-  if (!state.snap) return [];
-  const { claude, chatgpt, perplexity } = state.snap.platforms;
-  return [...claude.calls, ...chatgpt.calls, ...perplexity.calls].sort((a, b) =>
-    String(b.t || '').localeCompare(String(a.t || ''))
-  );
 }
 
 function filterCalls(calls: CallEntry[]): CallEntry[] {
@@ -128,7 +130,7 @@ function filterCalls(calls: CallEntry[]): CallEntry[] {
     });
 }
 
-function renderCallsBoard(calls: CallEntry[], showPlatform: boolean, clearId?: string): string {
+function renderCallsBoard(calls: CallEntry[], clearId?: string): string {
   const filtered = filterCalls(calls);
   const kinds = ['all', 'read', 'write', 'exec', 'delete'];
   return `
@@ -158,9 +160,8 @@ function renderCallsBoard(calls: CallEntry[], showPlatform: boolean, clearId?: s
                   const ok = c.ok !== false && c.status !== 'error';
                   const kind = c.kind || 'read';
                   return `
-                    <div class="call-row ${showPlatform ? '' : 'no-plat'}" title="${esc(c.error || c.target || '')}">
+                    <div class="call-row no-plat" title="${esc(c.error || c.target || '')}">
                       <span class="call-time">${shortTime(c.t)}</span>
-                      ${showPlatform ? `<span class="tag plat-${esc(c.platform)}">${esc(c.platform)}</span>` : ''}
                       <span class="tag ${esc(kind)}">${esc(kind)}</span>
                       <span class="call-tool">${esc(c.tool)}</span>
                       <span class="call-target">${esc(c.target || c.error || '-')}</span>
@@ -175,15 +176,101 @@ function renderCallsBoard(calls: CallEntry[], showPlatform: boolean, clearId?: s
   `;
 }
 
+function renderRelaySetupBar(
+  platformId: GuidePlatformId,
+  relayConfigured: boolean,
+  relayActive: boolean,
+  tunnelKind: string | null,
+  cloudflaredAvailable: boolean,
+  relaySetup?: RelaySetupState,
+  canRestartTunnel = true
+): string {
+  const step = relaySetup?.step || 'idle';
+  const busy = ['checking', 'login', 'deploying'].includes(step);
+  const cfInstall = state.snap?.cloudflaredInstall;
+  const cfBusy = Boolean(cfInstall?.busy);
+
+  let badgeClass = 'warn';
+  let badgeText = 'Not Connected';
+  let msgClass = '';
+  let msgText = 'One sign-in to a free Cloudflare account gives you a permanent URL that never changes.';
+
+  if (busy) {
+    badgeClass = 'info';
+    badgeText = step === 'login' ? 'Waiting for Cloudflare' : 'Setting Up';
+    msgText = relaySetup?.message || 'Setting up Cloudflare relay...';
+  } else if (step === 'error') {
+    badgeClass = 'bad';
+    badgeText = 'Setup Error';
+    msgClass = 'err';
+    msgText = relaySetup?.error || 'Cloudflare setup failed.';
+  } else if (relayConfigured && relayActive) {
+    badgeClass = 'ok';
+    badgeText = 'Permanent Relay';
+    msgClass = 'ok';
+    msgText = 'Connected to your permanent Cloudflare relay. Paste the URL once and it never changes.';
+  } else if (relayConfigured) {
+    badgeClass = 'warn';
+    badgeText = 'Relay Configured';
+    msgText = 'Permanent relay configured. Reconnecting automatically...';
+  } else if (tunnelKind === 'cloudflared') {
+    badgeClass = 'warn';
+    badgeText = 'Temporary Tunnel';
+    msgText = 'Using temporary cloudflared URL (changes on restart). Set up Cloudflare relay for a permanent URL.';
+  }
+
+  return `
+    <div class="relay-bar">
+      <div class="relay-bar-main">
+        <span class="chip ${badgeClass}">${badgeText}</span>
+        <span class="relay-msg ${msgClass}">${esc(msgText)}</span>
+      </div>
+      <div class="relay-bar-actions">
+        ${
+          !relayConfigured || step === 'error'
+            ? `<button class="btn sm amber" data-action="setup-relay" data-id="${platformId}" ${busy ? 'disabled' : ''}>
+                ${busy ? 'Setting up...' : step === 'error' ? 'Retry Cloudflare Setup' : 'Get Permanent Address'}
+              </button>`
+            : ''
+        }
+        ${
+          step === 'login' && relaySetup?.loginUrl
+            ? `<button class="btn sm green" data-open-url="${esc(relaySetup.loginUrl)}">Open Cloudflare Sign-in ↗</button>`
+            : ''
+        }
+        ${
+          !relayConfigured && !cloudflaredAvailable && platformId !== 'aistudio'
+            ? `<button class="btn sm" data-action="install-cloudflared" ${cfBusy ? 'disabled' : ''}>
+                ${cfBusy ? 'Downloading cloudflared...' : 'Install Quick Tunnel'}
+              </button>`
+            : ''
+        }
+        ${
+          canRestartTunnel && platformId !== 'aistudio'
+            ? `<button class="btn sm" data-action="restart-tunnel" data-id="${platformId}">Restart Tunnel</button>`
+            : ''
+        }
+      </div>
+      ${
+        cfInstall?.error && !cloudflaredAvailable && !relayConfigured
+          ? `<div class="relay-sub-err">Quick tunnel install error: ${esc(cfInstall.error)}</div>`
+          : ''
+      }
+    </div>
+  `;
+}
+
 function renderBridgeView(p: BridgePlatform): string {
   const okCount = p.calls.filter((c) => c.ok !== false && c.status !== 'error').length;
   const errCount = p.calls.length - okCount;
   const autoStart = state.snap?.prefs.autoStart[p.id] ?? true;
   const revealed = !!state.revealUrl[p.id];
-  const url = p.tunnel.connectorUrl || p.endpoint;
+  const publicUrl = p.tunnel.connectorUrl || '';
+  const url = publicUrl || p.endpoint;
   const displayUrl = revealed ? url : maskUrl(url);
   const settingsOpen = !!state.settingsOpen[p.id];
   const isRunning = p.status === 'running';
+  const setupCollapsed = Boolean(state.setupCollapsed[p.id]);
 
   return `
     ${
@@ -234,7 +321,8 @@ function renderBridgeView(p: BridgePlatform): string {
           <button class="btn" data-action="toggle-settings" data-id="${p.id}">
             ${settingsOpen ? 'Hide Settings' : 'Settings'}
           </button>
-          <button class="btn" data-open-url="${PLATFORM_URLS[p.id]}">Open ${esc(p.label)} ↗</button>
+          <button class="btn amber" data-action="open-guide" data-guide-id="${p.id}">How to Connect</button>
+          <button class="btn" data-open-url="${PLATFORM_CONNECTOR_URLS[p.id]}">Open ${esc(p.label)} ↗</button>
         </div>
       </div>
 
@@ -242,7 +330,13 @@ function renderBridgeView(p: BridgePlatform): string {
         <div class="stat-box">
           <small>MCP Port</small>
           <div class="stat-val">${flapsHtml(String(p.port), isRunning ? 'amber' : '')}</div>
-          <div class="stat-sub">${p.tunnel.status === 'up' ? 'Permanent Relay Active' : 'Relay: ' + (p.tunnel.status || 'off')}</div>
+          <div class="stat-sub">${
+            p.tunnel.status === 'up'
+              ? p.tunnel.kind === 'cloudflared'
+                ? 'Quick Tunnel Active'
+                : 'Permanent Relay Active'
+              : 'Relay: ' + (p.tunnel.status || 'off')
+          }</div>
         </div>
         <div class="stat-box">
           <small>Calls OK</small>
@@ -268,6 +362,16 @@ function renderBridgeView(p: BridgePlatform): string {
         <button class="btn sm" data-action="toggle-reveal" data-id="${p.id}">${revealed ? 'Hide' : 'Show'}</button>
         <button class="btn sm amber" data-action="copy-url" data-url="${esc(url)}">Copy URL</button>
       </div>
+
+      ${renderRelaySetupBar(
+        p.id,
+        p.tunnel.relayConfigured,
+        p.tunnel.status === 'up' && p.tunnel.kind === 'relay',
+        p.tunnel.kind,
+        p.tunnel.cloudflaredAvailable,
+        p.relaySetup,
+        isRunning
+      )}
 
       ${
         settingsOpen
@@ -306,7 +410,8 @@ function renderBridgeView(p: BridgePlatform): string {
       }
     </section>
 
-    ${renderCallsBoard(p.calls, false, p.id)}
+    ${renderInlineSetup(p.id, state.snap!, setupCollapsed)}
+    ${renderCallsBoard(p.calls, p.id)}
   `;
 }
 
@@ -315,6 +420,7 @@ function renderAiStudioView(): string {
   const cgt = state.snap!.platforms.chatgpt;
   const revealed = !!state.revealUrl.aistudio;
   const displayUrl = revealed ? ai.connectorUrl : ai.maskedUrl;
+  const setupCollapsed = Boolean(state.setupCollapsed.aistudio);
 
   return `
     <section class="card">
@@ -338,16 +444,29 @@ function renderAiStudioView(): string {
               ? `<button class="btn green" data-action="start" data-id="chatgpt">Start ChatGPT Bridge</button>`
               : ''
           }
-          <button class="btn" data-open-url="${PLATFORM_URLS.aistudio}">Open AI Studio ↗</button>
+          <button class="btn amber" data-action="open-guide" data-guide-id="aistudio">How to Connect</button>
+          <button class="btn" data-open-url="${PLATFORM_CONNECTOR_URLS.aistudio}">Open AI Studio ↗</button>
         </div>
       </div>
 
       <div class="url-row">
-        <div class="url-box">${esc(displayUrl || 'No relay configured in ~/.chatgpt-on-steroids/state.json')}</div>
+        <div class="url-box">${esc(displayUrl || 'No permanent relay configured yet — click Get Permanent Address below')}</div>
         <button class="btn sm" data-action="toggle-reveal" data-id="aistudio">${revealed ? 'Hide' : 'Show'}</button>
         <button class="btn sm amber" data-action="copy-url" data-url="${esc(ai.connectorUrl)}">Copy URL</button>
       </div>
+
+      ${renderRelaySetupBar(
+        'aistudio',
+        ai.relayConfigured,
+        ai.relayActive,
+        cgt.tunnel.kind,
+        cgt.tunnel.cloudflaredAvailable,
+        ai.relaySetup || cgt.relaySetup,
+        false
+      )}
     </section>
+
+    ${renderInlineSetup('aistudio', state.snap!, setupCollapsed)}
 
     <div class="ai-actions-grid">
       <section class="card action-card">
@@ -376,7 +495,7 @@ function renderAiStudioView(): string {
 
       <section class="card action-card">
         <h3>2. Sync Config &amp; Build Upload ZIP</h3>
-        <p>Updates <span class="mono">pc-config.ts</span> and writes a clean <span class="mono">upload-to-studio.zip</span> ready for Google AI Studio Build.</p>
+        <p>Writes your relay URL into <span class="mono">pc-config.ts</span> and packages a clean <span class="mono">upload-to-studio.zip</span> ready for Google AI Studio Build.</p>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
           <button class="btn amber" data-action="aistudio-zip" ${ai.busy ? 'disabled' : ''}>
             ${ai.busy ? 'Building ZIP...' : 'Sync & Upload ZIP'}
@@ -401,81 +520,7 @@ function renderAiStudioView(): string {
       </section>
     </div>
 
-    ${renderCallsBoard(cgt.calls, false)}
-  `;
-}
-
-function renderAllView(): string {
-  const { claude, chatgpt, perplexity, aistudio } = state.snap!.platforms;
-  const cards: Array<{ id: TabId; label: string; status: string; lamp: string; sub: string; port: number; canToggle: boolean; running: boolean }> = [
-    {
-      id: 'claude',
-      label: 'Claude',
-      status: statusLabel(claude),
-      lamp: lampClass(claude),
-      sub: `:${claude.port} • ${claude.calls.length} calls`,
-      port: claude.port,
-      canToggle: true,
-      running: claude.status === 'running',
-    },
-    {
-      id: 'chatgpt',
-      label: 'ChatGPT',
-      status: statusLabel(chatgpt),
-      lamp: lampClass(chatgpt),
-      sub: `:${chatgpt.port} • ${chatgpt.calls.length} calls`,
-      port: chatgpt.port,
-      canToggle: true,
-      running: chatgpt.status === 'running',
-    },
-    {
-      id: 'perplexity',
-      label: 'Perplexity',
-      status: statusLabel(perplexity),
-      lamp: lampClass(perplexity),
-      sub: `:${perplexity.port} • ${perplexity.calls.length} calls`,
-      port: perplexity.port,
-      canToggle: true,
-      running: perplexity.status === 'running',
-    },
-    {
-      id: 'aistudio',
-      label: 'AI Studio',
-      status: aistudio.relayActive ? 'CGT CONNECTED' : statusLabel(chatgpt),
-      lamp: lampClass(chatgpt),
-      sub: `Shares CGT :${aistudio.port}`,
-      port: aistudio.port,
-      canToggle: false,
-      running: chatgpt.status === 'running',
-    },
-  ];
-
-  return `
-    <div class="overview-grid">
-      ${cards
-        .map(
-          (c) => `
-        <div class="ov-card" data-jump-tab="${c.id}">
-          <div class="ov-top">
-            <div class="ov-name"><span class="lamp ${c.lamp}"></span>${c.label}</div>
-            ${flapsHtml(String(c.port), c.running ? 'amber' : '')}
-          </div>
-          <div class="ov-sub">${c.status}</div>
-          <div class="ov-foot">
-            <span class="ov-sub">${c.sub}</span>
-            ${
-              c.canToggle
-                ? `<button class="btn sm ${c.running ? 'danger' : 'green'}" data-stop-prop="1" data-action="${
-                    c.running ? 'stop' : 'start'
-                  }" data-id="${c.id}">${c.running ? 'Stop' : 'Start'}</button>`
-                : `<button class="btn sm" data-stop-prop="1" data-jump-tab="aistudio">Open</button>`
-            }
-          </div>
-        </div>`
-        )
-        .join('')}
-    </div>
-    ${renderCallsBoard(allMergedCalls(), true)}
+    ${renderCallsBoard(cgt.calls)}
   `;
 }
 
@@ -494,6 +539,9 @@ function render() {
     return;
   }
 
+  const prevMainScroll = document.querySelector('.main')?.scrollTop ?? 0;
+  const prevGuideScroll = document.getElementById('guide-body')?.scrollTop ?? 0;
+
   const { claude, chatgpt, perplexity } = state.snap.platforms;
   const anyRunning = [claude, chatgpt, perplexity].some((p) => p.status === 'running');
   const tabs: Array<{ id: TabId; label: string; key: string; lamp: string }> = [
@@ -501,15 +549,13 @@ function render() {
     { id: 'chatgpt', label: 'ChatGPT', key: '2', lamp: lampClass(chatgpt) },
     { id: 'perplexity', label: 'Perplexity', key: '3', lamp: lampClass(perplexity) },
     { id: 'aistudio', label: 'AI Studio', key: '4', lamp: lampClass(chatgpt) },
-    { id: 'all', label: 'All', key: '5', lamp: anyRunning ? 'running' : 'stopped' },
   ];
 
   let bodyHtml = '';
   if (state.tab === 'claude') bodyHtml = renderBridgeView(claude);
   else if (state.tab === 'chatgpt') bodyHtml = renderBridgeView(chatgpt);
   else if (state.tab === 'perplexity') bodyHtml = renderBridgeView(perplexity);
-  else if (state.tab === 'aistudio') bodyHtml = renderAiStudioView();
-  else bodyHtml = renderAllView();
+  else bodyHtml = renderAiStudioView();
 
   const activeEl = document.activeElement as HTMLInputElement | null;
   const preserveSearchFocus = activeEl && activeEl.id === 'call-search';
@@ -539,9 +585,15 @@ function render() {
         </div>
       </header>
       <main class="main">${bodyHtml}</main>
+      ${state.guideOpen ? renderGuideModal(state.guidePlatform, state.snap, state.revealUrl) : ''}
       ${state.toast ? `<div class="toast">${esc(state.toast)}</div>` : ''}
     </div>
   `;
+
+  const mainEl = document.querySelector('.main');
+  if (mainEl) mainEl.scrollTop = prevMainScroll;
+  const guideBodyEl = document.getElementById('guide-body');
+  if (guideBodyEl) guideBodyEl.scrollTop = prevGuideScroll;
 
   if (preserveSearchFocus) {
     const inp = document.getElementById('call-search') as HTMLInputElement | null;
@@ -558,8 +610,13 @@ setInterval(() => {
 }, 1000);
 
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.guideOpen) {
+    state.guideOpen = false;
+    render();
+    return;
+  }
   if (!e.ctrlKey || e.altKey || e.metaKey) return;
-  const map: Record<string, TabId> = { '1': 'claude', '2': 'chatgpt', '3': 'perplexity', '4': 'aistudio', '5': 'all' };
+  const map: Record<string, TabId> = { '1': 'claude', '2': 'chatgpt', '3': 'perplexity', '4': 'aistudio' };
   const next = map[e.key];
   if (next) {
     e.preventDefault();
@@ -574,7 +631,7 @@ document.addEventListener('click', async (e) => {
 
   const tabBtn = target.closest<HTMLElement>('[data-tab]');
   if (tabBtn) {
-    const next = tabBtn.dataset.tab as TabId;
+    const next = normalizeTab(tabBtn.dataset.tab);
     state.tab = next;
     render();
     engineCmd('prefs.update', { patch: { activeTab: next } }).catch(() => {});
@@ -602,15 +659,44 @@ document.addEventListener('click', async (e) => {
 
   const actionEl = target.closest<HTMLElement>('[data-action]');
   if (actionEl) {
-    e.stopPropagation();
     const action = actionEl.dataset.action!;
+    if (action === 'guide-backdrop') {
+      if (target === actionEl) {
+        state.guideOpen = false;
+        render();
+      }
+      return;
+    }
+    e.stopPropagation();
     const id = actionEl.dataset.id || '';
     try {
-      if (action === 'start') await engineCmd('platform.start', { id });
-      else if (action === 'stop') await engineCmd('platform.stop', { id });
-      else if (action === 'restart') {
+      if (action === 'open-guide') {
+        const g = normalizeTab(actionEl.dataset.guideId || state.tab);
+        state.guidePlatform = g;
+        state.guideOpen = true;
+        render();
+      } else if (action === 'close-guide') {
+        state.guideOpen = false;
+        render();
+      } else if (action === 'toggle-setup') {
+        state.setupCollapsed[id] = actionEl.dataset.collapsed !== '1';
+        render();
+      } else if (action === 'start') {
+        await engineCmd('platform.start', { id });
+      } else if (action === 'stop') {
+        await engineCmd('platform.stop', { id });
+      } else if (action === 'restart') {
         await engineCmd('platform.restart', { id });
         showToast(`${id.toUpperCase()} restarted`);
+      } else if (action === 'restart-tunnel') {
+        await engineCmd('platform.restartTunnel', { id });
+        showToast(`Restarting ${id.toUpperCase()} tunnel`);
+      } else if (action === 'setup-relay') {
+        await engineCmd('platform.setupRelay', { id });
+        showToast('Cloudflare relay setup started');
+      } else if (action === 'install-cloudflared') {
+        await engineCmd('tunnel.installCloudflared');
+        showToast('Downloading official cloudflared...');
       } else if (action === 'takeover') {
         const res = await engineCmd('platform.takeoverPort', { id });
         showToast(res?.message || 'Port taken over');
@@ -642,7 +728,7 @@ document.addEventListener('click', async (e) => {
       } else if (action === 'rotate-confirm') {
         state.confirmRotate[id] = false;
         await engineCmd('platform.rotateSecret', { id });
-        showToast('Secret rotated');
+        showToast('Secret rotated — paste the new URL into your AI client');
       } else if (action === 'aistudio-ping') {
         const res = await engineCmd('aistudio.ping');
         showToast(res?.ok ? `Ping OK (${res.ms} ms)` : `Ping failed: ${res?.error || ''}`);
@@ -654,12 +740,6 @@ document.addEventListener('click', async (e) => {
       showToast('Error: ' + (err?.message || err));
     }
     return;
-  }
-
-  const jumpEl = target.closest<HTMLElement>('[data-jump-tab]');
-  if (jumpEl && !target.closest('[data-stop-prop]')) {
-    state.tab = jumpEl.dataset.jumpTab as TabId;
-    render();
   }
 });
 
@@ -709,7 +789,7 @@ async function boot() {
   await subscribeEvents((ev) => {
     if (ev.event === 'state.snapshot') {
       state.snap = ev.data;
-      if (ev.data?.prefs?.activeTab) state.tab = ev.data.prefs.activeTab as TabId;
+      state.tab = normalizeTab(ev.data?.prefs?.activeTab);
       render();
     } else if (ev.event === 'platform.status' && state.snap) {
       const id = ev.data?.id as keyof FullSnapshot['platforms'];
@@ -717,6 +797,12 @@ async function boot() {
         (state.snap.platforms as any)[id] = ev.data;
         render();
       }
+    } else if (ev.event === 'cloudflared.install' && state.snap) {
+      state.snap.cloudflaredInstall = ev.data;
+      if (!ev.data?.busy && ev.data?.path) {
+        showToast('cloudflared installed — starting quick tunnel');
+      }
+      render();
     } else if (ev.event === 'call.recorded' && state.snap) {
       const { platform, call } = ev.data || {};
       const p = (state.snap.platforms as any)[platform];
@@ -737,7 +823,7 @@ async function boot() {
       const snap = await engineCmd<FullSnapshot>('engine.getSnapshot');
       if (snap?.platforms) {
         state.snap = snap;
-        if (snap.prefs?.activeTab) state.tab = snap.prefs.activeTab as TabId;
+        state.tab = normalizeTab(snap.prefs?.activeTab);
         render();
         break;
       }

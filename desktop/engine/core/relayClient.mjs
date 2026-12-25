@@ -24,6 +24,36 @@ export function findCloudflared() {
   return '';
 }
 
+const CLOUDFLARED_ASSETS = {
+  'win32/x64': 'cloudflared-windows-amd64.exe',
+  'win32/arm64': 'cloudflared-windows-amd64.exe',
+  'linux/x64': 'cloudflared-linux-amd64',
+  'linux/arm64': 'cloudflared-linux-arm64',
+};
+
+export async function installCloudflared() {
+  const asset = CLOUDFLARED_ASSETS[`${process.platform}/${process.arch}`];
+  if (!asset) {
+    return { ok: false, error: 'Automatic download is supported on Windows and Linux. On macOS run: brew install cloudflared' };
+  }
+  const url = `https://github.com/cloudflare/cloudflared/releases/latest/download/${asset}`;
+  const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(120_000) });
+  if (!res.ok) return { ok: false, error: `Download failed: HTTP ${res.status}` };
+  const buf = Buffer.from(await res.arrayBuffer());
+  const validMagic =
+    process.platform === 'win32'
+      ? buf.subarray(0, 2).toString('latin1') === 'MZ'
+      : buf.subarray(1, 4).toString('latin1') === 'ELF';
+  if (!validMagic || buf.length < 1_000_000) {
+    return { ok: false, error: 'Downloaded file is not a valid cloudflared binary.' };
+  }
+  const dir = path.join(os.homedir(), '.claude-on-steroids', 'bin');
+  fs.mkdirSync(dir, { recursive: true });
+  const dest = path.join(dir, process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared');
+  fs.writeFileSync(dest, buf, { mode: 0o755 });
+  return { ok: true, path: dest, bytes: buf.length };
+}
+
 export function connectRelay({ prefix, viaHeader, relayUrl, secret, port, onUp, onDown }) {
   const base = String(relayUrl).replace(/\/+$/, '');
   const id = relayId(prefix, secret);
@@ -260,7 +290,7 @@ export function startTunnel({ mode = 'auto', port, prefix, viaHeader, relayUrl =
     // auto
     if (relayUrl) runRelay(true);
     else if (findCloudflared()) runCloudflared();
-    else set({ kind: 'none', status: 'off', url: '', error: 'Relay URL veya cloudflared not found', detail: 'Local port active only', stable: false });
+    else set({ kind: 'none', status: 'off', url: '', error: 'No relay or quick tunnel configured yet', detail: 'Local port active only — set up Cloudflare relay or quick tunnel', stable: false });
   }
 
   return {
