@@ -3,7 +3,7 @@ name = "ai-steroids"
 version = "1.1.0"
 description = "Unified desktop bridge controller for Claude, ChatGPT, Perplexity, and AI Studio"
 authors = ["Can YILDIZ"]
-license = "MIT"
+license-file = "../../LICENSE.md"
 edition = "2021"
 
 [lib]

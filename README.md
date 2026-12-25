@@ -1,11 +1,13 @@
 # AI On Steroids
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE.md)
+
 > [!NOTE]
 > This project uses the official custom MCP connector features of Claude, ChatGPT, and Perplexity, plus a Cloudflare relay bridge for Google AI Studio Build. There is no browser extension and no chat scraping.
 >
 > Everything runs locally on your computer and on your own free Cloudflare account. There is no central server and no data collection — an AI only sees a file or command output when you ask it to call a tool in your chat.
 
-A single, fully open-source Windows desktop app that connects **Claude**, **ChatGPT**, **Perplexity**, and **Google AI Studio** to your local files and shell. Open `AI-Steroids.exe` and your MCP bridges start automatically. Close the window and every bridge and tunnel shuts down cleanly, leaving no background processes behind.
+A single Windows desktop app that connects **Claude**, **ChatGPT**, **Perplexity**, and **Google AI Studio** to your local files and shell. Open `AI-Steroids.exe` and your MCP bridges start automatically. Close the window and every bridge and tunnel shuts down cleanly, leaving no background processes behind.
 
 <p><a href="https://github.com/cany38/AI-On-Steroids/releases/latest/download/AI-Steroids.exe"><img src="assets/dl-app.svg" alt="Download AI-Steroids.exe" height="42" /></a>&nbsp;&nbsp;<a href="https://github.com/cany38/AI-On-Steroids/releases/latest/download/upload-to-studio.zip"><img src="assets/dl-studio-zip.svg" alt="Download upload-to-studio.zip" height="42" /></a></p>
 
@@ -214,4 +216,6 @@ Copy `desktop/src-tauri/target/release/ai-steroids.exe` to `AI-Steroids.exe` if 
 
 ## License
 
-MIT License. See [LICENSE.md](LICENSE.md).
+**MIT + NO CLAUDE License (`MITNC-1.0`)**. See [LICENSE.md](LICENSE.md).
+
+Grants MIT-style permissive rights (use, copy, modify, merge, publish, distribute, sublicense, and sell) to everyone **except Anthropic, PBC** and its affiliates/crawlers/training pipelines. Independent users may still run this app with their own chosen AI tools for their own purposes.
