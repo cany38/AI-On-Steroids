@@ -1,4 +1,4 @@
-# AI On Steroids
+# <img src="desktop/src-tauri/icons/256x256.png" width="36" height="36" align="absmiddle" alt=""> AI On Steroids
 
 A Windows app that lets Claude, ChatGPT, Perplexity and Google AI Studio read, search and edit files and run commands on your own PC. Claude, ChatGPT and Perplexity connect through their own custom MCP connector feature. AI Studio goes through a relay. There's no browser extension and no chat scraping.
 
